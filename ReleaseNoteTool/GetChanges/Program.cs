@@ -171,7 +171,7 @@ class Program
         }
 
         var listOfReporters = GenerateReporterTable(reporterList);
-        Output.WriteLine(listOfReporters);
+        Output.Write(listOfReporters);
     }
 
     public static string GenerateReporterTable(List<UserName> reporters)
@@ -213,7 +213,7 @@ class Program
         }
 
         var listOfCommenters = GenerateReporterTable(commenterList);
-        Output.WriteLine(listOfCommenters);
+        Output.Write(listOfCommenters);
 
     }
 
@@ -234,7 +234,8 @@ class Program
         DisplayIssueList(sectionIssues, options);
         processedIssues.AddRange(sectionIssues);
 
-        Output.WriteLine(sectionIssues.Count == 0 ? "None" : "");
+        if (sectionIssues.Count == 0) Output.WriteLine("None");
+        Output.WriteLine();
     }
 
     static void DisplayIssueList(List<IssuePrItem> issues, Options options)
@@ -245,7 +246,7 @@ class Program
             string prText = PullRequestMentions(issue, url).Replace("<", "&lt;").Replace(">", "&gt;");
             string title = issue.Title.Replace("<", "&lt;").Replace(">", "&gt;");
             Output.WriteLine(options.LinkIssues
-                ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}"
+                ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}".TrimEnd()
                 : $"* {issue.IssueId:####} {issue.Title}");
         }
     }
@@ -291,7 +292,7 @@ class Program
             string title = issue.Title.Replace("<", "&lt;").Replace(">", "&gt;");
 
             Output.WriteLine(options.LinkIssues
-                ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}"
+                ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}".TrimEnd()
                 : $"* {issue.IssueId:####} {issue.Title}");
 
             // Check for [!IMPORTANT] content from the issue body or comments
