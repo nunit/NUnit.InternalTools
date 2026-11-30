@@ -166,46 +166,27 @@ namespace Alteridem.GetChanges
 
 
         /// <summary>
-        /// Finds pull requests linked to an issue using GitHub's GraphQL API.
-        /// This method queries timeline events to find PRs that either closed the issue
-        /// or were cross-referenced (mentioned in commits, PR descriptions, etc.).
+        /// Finds the merged pull requests that fixed an issue: the PR that closed it, and the PRs
+        /// GitHub links as closing it (the Development sidebar, "Fixes #n" keywords).
+        /// PRs that only mention the issue are ignored, since they are often test or refactoring PRs.
         /// </summary>
-        /// <param name="issueNumber">The issue number to find linked PRs for</param>
-        /// <returns>A list of PR numbers linked to this issue, ordered by relevance (closing PRs first)</returns>
-        internal async Task<List<int>> FindLinkedPullRequests(int issueNumber)
+        /// <param name="issueNumber">The issue number</param>
+        /// <returns>The merged PR numbers, the PR that closed the issue first. Empty when none is linked.</returns>
+        internal async Task<List<int>> FindMergedPullRequests(int issueNumber)
         {
             var query = @"
                 query($owner: String!, $repo: String!, $issueNumber: Int!) {
                     repository(owner: $owner, name: $repo) {
                         issue(number: $issueNumber) {
-                            timelineItems(first: 100, itemTypes: [CLOSED_EVENT, CROSS_REFERENCED_EVENT, CONNECTED_EVENT]) {
+                            timelineItems(last: 10, itemTypes: [CLOSED_EVENT]) {
                                 nodes {
-                                    __typename
                                     ... on ClosedEvent {
-                                        closer {
-                                            ... on PullRequest {
-                                                number
-                                                state
-                                            }
-                                        }
-                                    }
-                                    ... on CrossReferencedEvent {
-                                        source {
-                                            ... on PullRequest {
-                                                number
-                                                state
-                                            }
-                                        }
-                                    }
-                                    ... on ConnectedEvent {
-                                        subject {
-                                            ... on PullRequest {
-                                                number
-                                                state
-                                            }
-                                        }
+                                        closer { ... on PullRequest { number merged } }
                                     }
                                 }
+                            }
+                            closedByPullRequestsReferences(first: 25, includeClosedPrs: true) {
+                                nodes { number merged }
                             }
                         }
                     }
@@ -232,20 +213,15 @@ namespace Alteridem.GetChanges
 
             if (!response.IsSuccessStatusCode)
             {
-                Console.Error.WriteLine($"GraphQL request failed for issue {issueNumber}: {response.StatusCode}");
-                return [];
+                throw new InvalidOperationException($"GraphQL request failed for issue {issueNumber}: {response.StatusCode}");
             }
-
-            var closingPrs = new List<int>();
-            var referencedPrs = new List<int>();
 
             using var doc = JsonDocument.Parse(responseBody);
             var root = doc.RootElement;
 
             if (root.TryGetProperty("errors", out var errors))
             {
-                Console.Error.WriteLine($"GraphQL errors for issue {issueNumber}: {errors}");
-                return [];
+                throw new InvalidOperationException($"GraphQL errors for issue {issueNumber}: {errors}");
             }
 
             var issueElement = root
@@ -253,89 +229,16 @@ namespace Alteridem.GetChanges
                 .GetProperty("repository")
                 .GetProperty("issue");
 
-            // Issue can be null if the number refers to a PR, not an issue
-            if (issueElement.ValueKind == JsonValueKind.Null)
-            {
-                return [];
-            }
+            var closers = issueElement.GetProperty("timelineItems").GetProperty("nodes").EnumerateArray()
+                .Where(n => n.TryGetProperty("closer", out var c) && c.ValueKind == JsonValueKind.Object)
+                .Select(n => n.GetProperty("closer"));
+            var linked = issueElement.GetProperty("closedByPullRequestsReferences").GetProperty("nodes").EnumerateArray();
 
-            var nodes = issueElement
-                .GetProperty("timelineItems")
-                .GetProperty("nodes");
-
-            foreach (var node in nodes.EnumerateArray())
-            {
-                var typeName = node.GetProperty("__typename").GetString();
-                int? prNumber = null;
-                string prState = null;
-
-                switch (typeName)
-                {
-                    case "ClosedEvent":
-                        if (node.TryGetProperty("closer", out var closer) &&
-                            closer.ValueKind != JsonValueKind.Null &&
-                            closer.TryGetProperty("number", out var closerNum))
-                        {
-                            prNumber = closerNum.GetInt32();
-                            prState = closer.TryGetProperty("state", out var s) ? s.GetString() : null;
-                            if (prNumber.HasValue && prState == "MERGED")
-                            {
-                                closingPrs.Add(prNumber.Value);
-                            }
-                        }
-                        break;
-
-                    case "CrossReferencedEvent":
-                        if (node.TryGetProperty("source", out var source) &&
-                            source.ValueKind != JsonValueKind.Null &&
-                            source.TryGetProperty("number", out var sourceNum))
-                        {
-                            prNumber = sourceNum.GetInt32();
-                            prState = source.TryGetProperty("state", out var s) ? s.GetString() : null;
-                            if (prNumber.HasValue && prState == "MERGED" && !closingPrs.Contains(prNumber.Value))
-                            {
-                                referencedPrs.Add(prNumber.Value);
-                            }
-                        }
-                        break;
-
-                    case "ConnectedEvent":
-                        if (node.TryGetProperty("subject", out var subject) &&
-                            subject.ValueKind != JsonValueKind.Null &&
-                            subject.TryGetProperty("number", out var subjectNum))
-                        {
-                            prNumber = subjectNum.GetInt32();
-                            prState = subject.TryGetProperty("state", out var s) ? s.GetString() : null;
-                            if (prNumber.HasValue && prState == "MERGED" &&
-                                !closingPrs.Contains(prNumber.Value) && !referencedPrs.Contains(prNumber.Value))
-                            {
-                                referencedPrs.Add(prNumber.Value);
-                            }
-                        }
-                        break;
-                }
-            }
-
-            // Return closing PRs first (highest confidence), then referenced PRs
-            var result = closingPrs.Distinct().Concat(referencedPrs.Distinct()).ToList();
-            return result;
-        }
-
-        /// <summary>
-        /// Finds the primary pull request linked to an issue.
-        /// Prefers PRs that closed the issue over those that just referenced it.
-        /// </summary>
-        internal async Task<int> FindPullRequestNumber(int issueNumber)
-        {
-            var linkedPrs = await FindLinkedPullRequests(issueNumber);
-
-            if (linkedPrs.Count > 0)
-            {
-                return linkedPrs[0];
-            }
-
-            Console.Error.WriteLine($"{issueNumber}, No pull request found");
-            return -1;
+            return closers.Concat(linked)
+                .Where(pr => pr.TryGetProperty("merged", out var merged) && merged.GetBoolean())
+                .Select(pr => pr.GetProperty("number").GetInt32())
+                .Distinct()
+                .ToList();
         }
 
         /// <summary>

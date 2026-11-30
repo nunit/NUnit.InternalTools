@@ -36,7 +36,10 @@ internal class Loader(Options options)
             return;
         }
         Console.Out.WriteLine("Loading issues from GitHub...");
-        var issues = await Github.GetClosedIssuesForMilestone(Milestone);
+        // The issues API also returns pull requests assigned to the milestone; they are not issues
+        var issues = (await Github.GetClosedIssuesForMilestone(Milestone))
+            .Where(i => i.PullRequest == null)
+            .ToList();
         Console.Out.WriteLine($"Found {issues.Count} closed issues in milestone");
 
         int processed = 0;
@@ -51,6 +54,7 @@ internal class Loader(Options options)
             catch (Exception ex)
             {
                 Console.Error.WriteLine($"Error processing issue #{issue.Number}: {ex.Message}");
+                Environment.ExitCode = 2;
             }
         }
         Console.Out.WriteLine($"Successfully loaded {IssuePrItemList.Items.Count} of {issues.Count} issues");
@@ -58,24 +62,24 @@ internal class Loader(Options options)
     internal async Task<IssuePrItem> LoadIssueWithPr(Issue issue)
     {
         var commenters = await Github.GetCommentersAsync(issue.Number);
-        var prNumber = await Github.FindPullRequestNumber(issue.Number);
         var issuePr = new IssuePrItem(issue)
         {
             Commenters = commenters,
-            PrNumber = prNumber,
             IssueId = issue.Number
         };
-        if (prNumber > 0)
+        foreach (var prNumber in await Github.FindMergedPullRequests(issue.Number))
         {
             var pr = await Github.GetIssueOrPulLRequest(prNumber);
-            issuePr.PullRequest = pr;
-            issuePr.PullRequestCommenters = await Github.GetCommentersAsync(prNumber);
-
             // Get effective author (resolves bot authors to the human who triggered/merged)
-            var (login, name, url, isBot) = await Github.GetEffectivePrAuthor(prNumber);
-            issuePr.PrAuthorNick = login ?? pr.User.Login;
-            issuePr.PrAuthor = name ?? login ?? pr.User.Login;
-            issuePr.PrAuthorUrl = url ?? pr.User.HtmlUrl;
+            var (login, name, url, _) = await Github.GetEffectivePrAuthor(prNumber);
+            issuePr.PullRequests.Add(new PullRequestCredit
+            {
+                Number = prNumber,
+                AuthorNick = login ?? pr.User.Login,
+                Author = name ?? login ?? pr.User.Login,
+                AuthorUrl = url ?? pr.User.HtmlUrl,
+                Commenters = await Github.GetCommentersAsync(prNumber)
+            });
         }
 
         // For breaking changes, fetch the [!IMPORTANT] note from body or comments
@@ -118,40 +122,26 @@ internal class Loader(Options options)
             {
                 IssuePrItemList.Users.Add(issue.Issue.User);
             }
-            // Add effective PR author (already resolved from bot to human if applicable)
-            if (!string.IsNullOrEmpty(issue.PrAuthorNick))
+            // Add effective PR authors (already resolved from bot to human if applicable)
+            // Add to UserNames directly since we already have the info from GraphQL
+            foreach (var pr in issue.PullRequests)
             {
-                // Add to UserNames directly since we already have the info from GraphQL
-                var existingUser = IssuePrItemList.UserNames.FirstOrDefault(u => u.Login == issue.PrAuthorNick);
-                if (existingUser == null)
+                if (IssuePrItemList.UserNames.All(u => u.Login != pr.AuthorNick))
                 {
                     IssuePrItemList.UserNames.Add(new UserName
                     {
-                        Login = issue.PrAuthorNick,
-                        Name = issue.PrAuthor,
-                        HtmlUrl = issue.PrAuthorUrl
+                        Login = pr.AuthorNick,
+                        Name = pr.Author,
+                        HtmlUrl = pr.AuthorUrl
                     });
                 }
             }
-            // Add commenters
-            foreach (var commenter in issue.Commenters)
+            // Add issue and PR commenters
+            foreach (var commenter in issue.Commenters.Concat(issue.PullRequests.SelectMany(p => p.Commenters)))
             {
-                user = IssuePrItemList.Users.FirstOrDefault(u => u.Login == commenter.Login);
-                if (user == null)
+                if (IssuePrItemList.Users.All(u => u.Login != commenter.Login))
                 {
                     IssuePrItemList.Users.Add(commenter);
-                }
-            }
-            // Add PR commenters
-            if (issue.PullRequestCommenters != null)
-            {
-                foreach (var commenter in issue.PullRequestCommenters)
-                {
-                    user = IssuePrItemList.Users.FirstOrDefault(u => u.Login == commenter.Login);
-                    if (user == null)
-                    {
-                        IssuePrItemList.Users.Add(commenter);
-                    }
                 }
             }
         }
@@ -225,22 +215,5 @@ internal class Loader(Options options)
     {
         var json = JsonSerializer.Serialize(IssuePrItemList.UserNames);
         await File.WriteAllTextAsync(CacheFilePath, json);
-    }
-
-    public void UpdatePrAuthors()
-    {
-        // PR authors are now set in LoadIssueWithPr using GetEffectivePrAuthor
-        // This method only fills in missing author info for edge cases
-        foreach (var item in IssuePrItemList.Items)
-        {
-            if (item.PullRequest != null && string.IsNullOrEmpty(item.PrAuthor))
-            {
-                var user = IssuePrItemList.UserNames.FirstOrDefault(u => u.Login == item.PrAuthorNick);
-                if (user != null)
-                {
-                    item.PrAuthor = !string.IsNullOrEmpty(user.Name) ? user.Name : user.Login;
-                }
-            }
-        }
     }
 }

@@ -43,8 +43,7 @@ internal class LoaderTests
         var issue = await loader.Github.GetIssueOrPulLRequest(3772);
         var result = await loader.LoadIssueWithPr(issue);
         Assert.That(result, Is.Not.Null);
-        Assert.That(result.PullRequest, Is.Not.Null);
-        Assert.That(result.PullRequest.Number,Is.EqualTo(4850));
+        Assert.That(result.PullRequests.Select(p => p.Number), Does.Contain(4850));
 
     }
 }

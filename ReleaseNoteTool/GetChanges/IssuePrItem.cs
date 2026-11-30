@@ -8,27 +8,14 @@ namespace Alteridem.GetChanges;
 public class IssuePrItem(Issue issue)
 {
     public int IssueId { get; set; }
-    public int PrNumber { get; set; }
 
-    public Issue PullRequest { get; set; }
+    /// <summary>
+    /// The merged pull requests that fixed the issue. Empty when none is linked.
+    /// </summary>
+    public List<PullRequestCredit> PullRequests { get; set; } = [];
 
     public string Title => Issue.Title.EndsWith(".") ? Issue.Title : Issue.Title+".";
     public List<string> Labels => Issue.Labels.Select(l => l.Name).ToList();
-
-    /// <summary>
-    /// The effective PR author login (resolves bot authors to the human who triggered/merged)
-    /// </summary>
-    public string PrAuthorNick { get; set; } = "";
-
-    /// <summary>
-    /// The effective PR author display name
-    /// </summary>
-    public string PrAuthor { get; set; } = "";
-
-    /// <summary>
-    /// The effective PR author's GitHub profile URL
-    /// </summary>
-    public string PrAuthorUrl { get; set; } = "";
 
     public string ReporterNick => Issue.User.Login;
 
@@ -39,7 +26,6 @@ public class IssuePrItem(Issue issue)
 
     public HashSet<User> Commenters { get; set; } = [];
     public Issue Issue { get; set; } = issue;
-    public HashSet<User> PullRequestCommenters { get; set; }
 
     /// <summary>
     /// Stores any [!IMPORTANT] note found in issue body or comments
@@ -100,6 +86,18 @@ public class IssuePrItem(Issue issue)
 
         return string.Join("\n", importantLines);
     }
+}
+
+/// <summary>
+/// A merged pull request and its effective author (bot authors resolved to the human who triggered or merged it)
+/// </summary>
+public class PullRequestCredit
+{
+    public int Number { get; set; }
+    public string AuthorNick { get; set; } = "";
+    public string Author { get; set; } = "";
+    public string AuthorUrl { get; set; } = "";
+    public HashSet<User> Commenters { get; set; } = [];
 }
 
 public class UserName

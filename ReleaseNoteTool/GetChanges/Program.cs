@@ -86,11 +86,26 @@ class Program
             await loader.LoadMilestone();
             await loader.LoadIssues();
             await loader.LoadUserNames();
-            loader.UpdatePrAuthors();
 
             // Display the changes
             Console.Out.WriteLine("Generating release notes...");
             await DisplayIssuesForMilestone(options, loader.Milestone.Title, loader.IssuePrItemList);
+
+            // Issues fixed in an earlier release often have no PR in this milestone; report them, but don't fail on them
+            var items = loader.IssuePrItemList.Items;
+            var fixedEarlier = items.Where(i => i.Labels.Contains("closed:fixedinnewversion")).Select(i => i.IssueId).ToList();
+            if (fixedEarlier.Count > 0)
+            {
+                Console.Error.WriteLine($"Issues labeled closed:fixedinnewversion: {string.Join(", ", fixedEarlier)}");
+            }
+
+            // Every other fixed issue must have a merged PR; report the rest and fail, so a release script can stop
+            var withoutPr = items.Where(i => i.PullRequests.Count == 0 && !fixedEarlier.Contains(i.IssueId)).Select(i => i.IssueId).ToList();
+            if (withoutPr.Count > 0)
+            {
+                Console.Error.WriteLine($"Issues without a merged PR: {string.Join(", ", withoutPr)}");
+                Environment.ExitCode = 2;
+            }
         }
         finally
         {
@@ -189,21 +204,11 @@ class Program
         List<UserName> commenterList = [];
         foreach (var issue in issues.Items)
         {
-            foreach (var commenter in issue.Commenters)
+            foreach (var commenter in issue.Commenters.Concat(issue.PullRequests.SelectMany(p => p.Commenters)))
             {
                 var user = issues.UserNames.FirstOrDefault(o => o.Login == commenter.Login);
                 if (!commenterList.Contains(user))
                     commenterList.Add(user);
-            }
-
-            if (issue.PullRequestCommenters != null)
-            {
-                foreach (var commenter in issue.PullRequestCommenters)
-                {
-                    var user = issues.UserNames.FirstOrDefault(o => o.Login == commenter.Login);
-                    if (!commenterList.Contains(user))
-                        commenterList.Add(user);
-                }
             }
         }
 
@@ -237,12 +242,7 @@ class Program
         var url = $"https://github.com/{options.Organization}/{options.Repository}";
         foreach (var issue in issues)
         {
-            string prText = "";
-            if (issue.PrNumber > 0)
-            {
-                prText = PullRequestMentions(issue, url);
-                prText = prText.Replace("<", "&lt;").Replace(">", "&gt;");
-            }
+            string prText = PullRequestMentions(issue, url).Replace("<", "&lt;").Replace(">", "&gt;");
             string title = issue.Title.Replace("<", "&lt;").Replace(">", "&gt;");
             Output.WriteLine(options.LinkIssues
                 ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}"
@@ -250,12 +250,22 @@ class Program
         }
     }
 
+    /// <summary>
+    /// "Thanks to A for PR 1 and PR 2, and to NUnit Team member B for PR 3", or empty when the issue has no PR
+    /// </summary>
     static string PullRequestMentions(IssuePrItem prItem, string url)
     {
         string[] teammembers = ["manfred-brands", "OsirisTerje", "stevenaw"];
-        return teammembers.Contains(prItem.PrAuthorNick)
-            ? $"Thanks to NUnit Team member [{prItem.PrAuthor}](https://github.com/{prItem.PrAuthorNick}) for [PR {prItem.PrNumber}]({url}/pull/{prItem.PrNumber})"
-            : $"Thanks to [{prItem.PrAuthor}](https://github.com/{prItem.PrAuthorNick}) for [PR {prItem.PrNumber}]({url}/pull/{prItem.PrNumber})";
+        var credits = prItem.PullRequests
+            .GroupBy(pr => pr.AuthorNick)
+            .Select(g =>
+            {
+                var member = teammembers.Contains(g.Key) ? "NUnit Team member " : "";
+                var prs = string.Join(" and ", g.Select(pr => $"[PR {pr.Number}]({url}/pull/{pr.Number})"));
+                return $"{member}[{g.First().Author}](https://github.com/{g.Key}) for {prs}";
+            })
+            .ToList();
+        return credits.Count == 0 ? "" : "Thanks to " + string.Join(", and to ", credits);
     }
 
     /// <summary>
@@ -277,12 +287,7 @@ class Program
 
         foreach (var issue in breakingIssues)
         {
-            string prText = "";
-            if (issue.PrNumber > 0)
-            {
-                prText = PullRequestMentions(issue, url);
-                prText = prText.Replace("<", "&lt;").Replace(">", "&gt;");
-            }
+            string prText = PullRequestMentions(issue, url).Replace("<", "&lt;").Replace(">", "&gt;");
             string title = issue.Title.Replace("<", "&lt;").Replace(">", "&gt;");
 
             Output.WriteLine(options.LinkIssues
