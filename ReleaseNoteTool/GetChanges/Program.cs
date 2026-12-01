@@ -221,9 +221,6 @@ class Program
 
     private static void DisplaySection(Options options, List<IssuePrItem> processedIssues, List<IssuePrItem> closedDoneIssues, string header, IEnumerable<string> searchTerms)
     {
-        Output.WriteLine(header);
-        Output.WriteLine();
-
         // Collect all matching issues across all search terms, remove duplicates, sort descending
         var sectionIssues = searchTerms
             .SelectMany(searchTerm => closedDoneIssues.Where(o => o.LabelStartsWith(searchTerm)))
@@ -231,10 +228,14 @@ class Program
             .OrderByDescending(o => o.IssueId)
             .ToList();
 
+        // Empty sections are left out, as in the published release notes
+        if (sectionIssues.Count == 0)
+            return;
+
+        Output.WriteLine(header);
+        Output.WriteLine();
         DisplayIssueList(sectionIssues, options);
         processedIssues.AddRange(sectionIssues);
-
-        if (sectionIssues.Count == 0) Output.WriteLine("None");
         Output.WriteLine();
     }
 
