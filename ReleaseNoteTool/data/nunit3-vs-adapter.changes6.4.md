@@ -1,6 +1,6 @@
 ﻿## NUnit3 Test Adapter for Visual Studio and Dotnet - Version 6.4.0 - December 3, 2026
 
-There are 23 issues fixed in this release.
+There are 24 issues fixed in this release.
 
 This is mainly a bug fix release. Most of the fixes make it possible to select and filter tests whose names contain
 spaces, parentheses, escaped characters or other special characters, both in Visual Studio Test Explorer and with
@@ -13,6 +13,7 @@ internal frames. This saves the agent time and context. Every setting can still 
 ### Enhancements
 
 * [1515](https://github.com/nunit/nunit3-vs-adapter/issues/1515) Output settings for AI agents, aligned with Microsoft.Testing.Platform. Thanks to NUnit Team member [Terje Sandstrom](https://github.com/OsirisTerje) for [PR 1554](https://github.com/nunit/nunit3-vs-adapter/pull/1554)
+* [367](https://github.com/nunit/nunit3-vs-adapter/issues/367) Run TearDowns on VS Cancel Test Run. Thanks to NUnit Team member [Terje Sandstrom](https://github.com/OsirisTerje) for [PR 1556](https://github.com/nunit/nunit3-vs-adapter/pull/1556)
 
 ### Bug fixes
 
@@ -44,7 +45,9 @@ internal frames. This saves the agent time and context. Every setting can still 
 
 ### The following issues are marked as breaking changes
 
-None
+* Microsoft.NET.Test.Sdk 18.10 or newer is required. The adapter now uses Microsoft.Testing.Extensions.VSTestBridge 2.5.3,
+  which depends on Microsoft.TestPlatform.ObjectModel 18.10.1. With Microsoft.NET.Test.Sdk 18.9.0 the test host fails with a
+  `TypeLoadException`.
 
 ### Acknowledgements
 
