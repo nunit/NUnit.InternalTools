@@ -147,6 +147,16 @@ class Program
         }
         DisplayBreakingChanges(options, closedDoneIssues);
         Output.WriteLine();
+        var contributorTable = GenerateContributorTable(closedDoneIssues.Select(i => i.PullRequests));
+        if (contributorTable.Length > 0)
+        {
+            Output.WriteLine("### Fixes by contributor");
+            Output.WriteLine();
+            Output.WriteLine("These are the people who fixed the issues in this release, with the number of issues and pull requests for each.");
+            Output.WriteLine();
+            Output.Write(contributorTable);
+            Output.WriteLine();
+        }
         Output.WriteLine("### Acknowledgements");
         Output.WriteLine();
         Output.WriteLine("We want to express our heartfelt gratitude to everyone who has contributed to this release\nby reporting bugs, suggesting enhancements, and providing valuable feedback.\nYour efforts help make NUnit better for the entire community.");
@@ -270,6 +280,45 @@ class Program
             })
             .ToList();
         return credits.Count == 0 ? "" : "Thanks to " + string.Join(", and to ", credits);
+    }
+
+    /// <summary>
+    /// A markdown table with the number of issues and distinct PRs per PR author (linked to the GitHub profile), most issues first,
+    /// and a total row. Takes the PR credits of each issue; empty when no issue has a PR.
+    /// </summary>
+    public static string GenerateContributorTable(IEnumerable<IEnumerable<PullRequestCredit>> issueCredits)
+    {
+        var credits = issueCredits
+            .SelectMany((prs, issue) => prs.Select(pr => (Issue: issue, Pr: pr)))
+            .ToList();
+        if (credits.Count == 0)
+            return "";
+
+        var rows = credits
+            .GroupBy(c => c.Pr.AuthorNick)
+            .Select(g => (
+                Nick: g.Key,
+                Name: g.Select(c => c.Pr.Author).FirstOrDefault(a => a.Length > 0) ?? g.Key,
+                Issues: g.Select(c => c.Issue).Distinct().Count(),
+                Prs: g.Select(c => c.Pr.Number).Distinct().Count()))
+            .OrderByDescending(r => r.Issues).ThenByDescending(r => r.Prs).ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(r => (Name: $"[{r.Name.Replace("|", "\\|")}](https://github.com/{r.Nick})", Issues: r.Issues.ToString(), Prs: r.Prs.ToString()))
+            .ToList();
+        var total = ("**Total**",
+            $"**{credits.Select(c => c.Issue).Distinct().Count()}**",
+            $"**{credits.Select(c => c.Pr.Number).Distinct().Count()}**");
+        var all = rows.Append(total).Prepend(("Contributor", "Issues", "PRs")).ToList();
+
+        var w1 = all.Max(r => r.Item1.Length);
+        var w2 = all.Max(r => r.Item2.Length);
+        var w3 = all.Max(r => r.Item3.Length);
+        var sb = new StringBuilder();
+        void Row(string a, string b, string c) => sb.Append($"| {a.PadRight(w1)} | {b.PadRight(w2)} | {c.PadRight(w3)} |\n");
+        Row(all[0].Item1, all[0].Item2, all[0].Item3);
+        sb.Append($"|{new string('-', w1 + 2)}|{new string('-', w2 + 2)}|{new string('-', w3 + 2)}|\n");
+        foreach (var r in all.Skip(1))
+            Row(r.Item1, r.Item2, r.Item3);
+        return sb.ToString();
     }
 
     /// <summary>
