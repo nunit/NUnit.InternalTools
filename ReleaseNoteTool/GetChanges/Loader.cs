@@ -36,9 +36,13 @@ internal class Loader(Options options)
             return;
         }
         Console.Out.WriteLine("Loading issues from GitHub...");
-        // The issues API also returns pull requests assigned to the milestone; they are not issues
+        // The issues API also returns pull requests assigned to the milestone; they are not issues.
+        // Issues closed as not planned were not fixed. Issues labeled is:fix (framework) are follow-up
+        // fixes of a bug or feature that has its own issue, so they are not listed either.
         var issues = (await Github.GetClosedIssuesForMilestone(Milestone))
             .Where(i => i.PullRequest == null)
+            .Where(i => i.StateReason?.Value != ItemStateReason.NotPlanned)
+            .Where(i => !i.LabelExist("is:fix"))
             .ToList();
         Console.Out.WriteLine($"Found {issues.Count} closed issues in milestone");
 

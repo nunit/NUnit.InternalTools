@@ -93,10 +93,12 @@ class Program
 
             // Issues fixed in an earlier release often have no PR in this milestone; report them, but don't fail on them
             var items = loader.IssuePrItemList.Items;
-            var fixedEarlier = items.Where(i => i.Labels.Contains("closed:fixedinnewversion")).Select(i => i.IssueId).ToList();
+            // The adapter uses closed:fixedinnewversion, the framework closed:fixedin_newer_version
+            var fixedEarlier = items.Where(i => i.Labels.Contains("closed:fixedinnewversion") || i.Labels.Contains("closed:fixedin_newer_version"))
+                .Select(i => i.IssueId).ToList();
             if (fixedEarlier.Count > 0)
             {
-                Console.Error.WriteLine($"Issues labeled closed:fixedinnewversion: {string.Join(", ", fixedEarlier)}");
+                Console.Error.WriteLine($"Issues labeled fixed in an earlier version: {string.Join(", ", fixedEarlier)}");
             }
 
             // Every other fixed issue must have a merged PR; report the rest and fail, so a release script can stop
@@ -132,7 +134,7 @@ class Program
         // DisplaySection(options, processedIssues, closedDoneIssues, "### New features","is:feature");
         DisplaySection(options, processedIssues, closedDoneIssues, "### Bug fixes", new List<string> { "is:bug" });
         DisplaySection(options, processedIssues, closedDoneIssues, "### Refactorings", new List<string> { "is:refactor" });
-        DisplaySection(options, processedIssues, closedDoneIssues, "### Internal fixes", new List<string> { "is:internal", "is:build" });
+        DisplaySection(options, processedIssues, closedDoneIssues, "### Internal fixes", new List<string> { "is:internal", "is:build", "is:testing" });
         DisplaySection(options, processedIssues, closedDoneIssues, "### Deprecated features", new List<string> { "is:deprecation" });
         // Write of the rest
         var rest = closedDoneIssues.Except(processedIssues).OrderByDescending(o => o.IssueId).ToList();
