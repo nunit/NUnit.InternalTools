@@ -100,7 +100,10 @@ public class PullRequestCredit
     public HashSet<User> Commenters { get; set; } = [];
 }
 
-public class UserName
+/// <summary>
+/// A record, so equal entries are stored once in the cache
+/// </summary>
+public record UserName
 {
     /// <summary>
     /// Aka Nickname
@@ -108,6 +111,24 @@ public class UserName
     public string Login { get; set; }
     public string Name { get; set; }
     public string HtmlUrl { get; set; }
+
+    /// <summary>
+    /// The name only, from a GitHub profile name that also carries a title or a tagline:
+    /// "Jane Doe (Senior Developer | Azure)" and "Jane Doe | Azure" both give "Jane Doe".
+    /// </summary>
+    public static string CleanName(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            return name;
+        var cleaned = name;
+        var bar = cleaned.IndexOf(" | ", StringComparison.Ordinal);
+        if (bar > 0)
+            cleaned = cleaned[..bar];
+        var paren = cleaned.IndexOf(" (", StringComparison.Ordinal);
+        if (paren > 0)
+            cleaned = cleaned[..paren];
+        return cleaned.Trim();
+    }
 }
 
 

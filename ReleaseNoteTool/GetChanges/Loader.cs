@@ -80,7 +80,7 @@ internal class Loader(Options options)
             {
                 Number = prNumber,
                 AuthorNick = login ?? pr.User.Login,
-                Author = name ?? login ?? pr.User.Login,
+                Author = UserName.CleanName(name) ?? login ?? pr.User.Login,
                 AuthorUrl = url ?? pr.User.HtmlUrl,
                 Commenters = await Github.GetCommentersAsync(prNumber)
             });
@@ -165,6 +165,15 @@ internal class Loader(Options options)
         await LoadCacheAsync();
         Console.Out.WriteLine($"  Loaded {IssuePrItemList.UserNames.Count} users from cache");
 
+        // The PR credits get the author's name from the PR query; a cached name wins, so a name corrected
+        // in the cache is used everywhere
+        foreach (var credit in IssuePrItemList.Items.SelectMany(i => i.PullRequests))
+        {
+            var cached = IssuePrItemList.UserNames.FirstOrDefault(u => u.Login == credit.AuthorNick);
+            if (!string.IsNullOrEmpty(cached?.Name))
+                credit.Author = cached.Name;
+        }
+
         // Ensure users are moved
         MoveUsers();
 
@@ -184,7 +193,7 @@ internal class Loader(Options options)
                 IssuePrItemList.UserNames.Add(new UserName
                 {
                     Login = user.Login,
-                    Name = userDetail?.Name??user.Login,
+                    Name = UserName.CleanName(userDetail?.Name) ?? user.Login,
                     HtmlUrl = userDetail?.HtmlUrl??""
                 });
                 fetched++;
@@ -209,6 +218,7 @@ internal class Loader(Options options)
             {
                 foreach (var user in cachedUsers)
                 {
+                    user.Name = UserName.CleanName(user.Name);
                     IssuePrItemList.UserNames.Add(user);
                 }
             }
