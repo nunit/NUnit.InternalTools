@@ -254,13 +254,28 @@ class Program
     static void DisplayIssueList(List<IssuePrItem> issues, Options options)
     {
         var url = $"https://github.com/{options.Organization}/{options.Repository}";
+        bool afterNote = false;
         foreach (var issue in issues)
         {
+            if (afterNote)
+                Output.WriteLine();
+            afterNote = !string.IsNullOrEmpty(issue.ImportantNote);
             string prText = PullRequestMentions(issue, url).EscapeAngleBrackets();
             string title = issue.Title.EscapeAngleBrackets();
             Output.WriteLine(options.LinkIssues
                 ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}".TrimEnd()
                 : $"* {issue.IssueId:####} {issue.Title}");
+
+            // The [!IMPORTANT] note from the issue body or comments, set off by blank lines from the next item
+            if (afterNote)
+            {
+                Output.WriteLine();
+                Output.WriteLine("  > [!IMPORTANT]");
+                foreach (var line in issue.ImportantNote.Split('\n'))
+                {
+                    Output.WriteLine($"  > {line}".TrimEnd());
+                }
+            }
         }
     }
 
@@ -329,7 +344,6 @@ class Program
         Output.WriteLine("### The following issues are marked as breaking changes");
         Output.WriteLine();
 
-        var url = $"https://github.com/{options.Organization}/{options.Repository}";
         var breakingIssues = issues.Where(o => o.LabelStartsWith("Breaking")).ToList();
 
         if (breakingIssues.Count == 0)
@@ -338,27 +352,7 @@ class Program
             return;
         }
 
-        foreach (var issue in breakingIssues)
-        {
-            string prText = PullRequestMentions(issue, url).EscapeAngleBrackets();
-            string title = issue.Title.EscapeAngleBrackets();
-
-            Output.WriteLine(options.LinkIssues
-                ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}".TrimEnd()
-                : $"* {issue.IssueId:####} {issue.Title}");
-
-            // Check for [!IMPORTANT] content from the issue body or comments
-            if (!string.IsNullOrEmpty(issue.ImportantNote))
-            {
-                Output.WriteLine();
-                Output.WriteLine("  > [!IMPORTANT]");
-                foreach (var line in issue.ImportantNote.Split('\n'))
-                {
-                    Output.WriteLine($"  > {line}");
-                }
-                Output.WriteLine();
-            }
-        }
+        DisplayIssueList(breakingIssues, options);
     }
 
 }

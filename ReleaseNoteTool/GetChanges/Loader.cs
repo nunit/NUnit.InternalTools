@@ -86,14 +86,11 @@ internal class Loader(Options options)
             });
         }
 
-        // For breaking changes, fetch the [!IMPORTANT] note from body or comments
+        // Any issue can have an [!IMPORTANT] note (a behavior change), not only breaking changes
         Console.Out.WriteLine($"  Issue #{issue.Number} labels: [{string.Join(", ", issuePr.Labels)}]");
-        if (issuePr.LabelStartsWith("Breaking"))
-        {
-            Console.Out.WriteLine($"  Issue #{issue.Number} IS a breaking change, fetching IMPORTANT note...");
-            issuePr.ImportantNote = await Github.GetImportantNoteAsync(issue.Number, issue.Body);
-            Console.Out.WriteLine($"  Issue #{issue.Number} ImportantNote: {(string.IsNullOrEmpty(issuePr.ImportantNote) ? "(empty)" : issuePr.ImportantNote)}");
-        }
+        issuePr.ImportantNote = await Github.GetImportantNoteAsync(issue.Number, issue.Body);
+        if (!string.IsNullOrEmpty(issuePr.ImportantNote))
+            Console.Out.WriteLine($"  Issue #{issue.Number} ImportantNote: {issuePr.ImportantNote}");
 
         return issuePr;
     }
