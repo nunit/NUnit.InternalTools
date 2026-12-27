@@ -144,7 +144,7 @@ A special thank you to the following reporters for identifying issues:
 
 <table>
 <tr>
-<td><a href="https://github.com/CharliePoole">CharliePoole</a></td>
+<td><a href="https://github.com/CharliePoole">Charlie Poole</a></td>
 <td><a href="https://github.com/cpsnowden">Chris S</a></td>
 <td><a href="https://github.com/crnhrv">Ciaran H</a></td>
 <td><a href="https://github.com/JackUkleja">Jack Ukleja</a></td>
@@ -184,7 +184,7 @@ and to the commenters who engaged in discussions and offered further insights:
 <tr>
 <td><a href="https://github.com/adamvoss">Adam Voss</a></td>
 <td><a href="https://github.com/Iceeman76">Benny Antonsson</a></td>
-<td><a href="https://github.com/CharliePoole">CharliePoole</a></td>
+<td><a href="https://github.com/CharliePoole">Charlie Poole</a></td>
 <td><a href="https://github.com/cpsnowden">Chris S</a></td>
 </tr>
 <tr>
