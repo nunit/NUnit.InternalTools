@@ -30,9 +30,9 @@ public class Tests
     [Test]
     public async Task ThatWeCanRetrivePulLRequestFromIssue()
     {
-        var pr = await github.GetIssueOrPulLRequest(4890);
-        Assert.That(pr,Is.Not.Null);
-        Assert.That(pr.Number, Is.EqualTo(4884));
+        // Issue 4890 is fixed by PR 4884
+        var prs = await github.FindMergedPullRequests(4890);
+        Assert.That(prs, Does.Contain(4884));
 
     }
 }
