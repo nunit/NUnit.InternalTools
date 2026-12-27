@@ -23,4 +23,20 @@ public static class Extensions
         var label = issue.Labels.FirstOrDefault(l => l.Name.StartsWith("closed:"));
         return label == null || label.Name.EndsWith("done");
     }
+
+    /// <summary>
+    /// Escapes &lt; and &gt; so markdown doesn't read them as HTML, except inside `code spans`,
+    /// where markdown shows entities literally. An unmatched backtick doesn't start a code span.
+    /// </summary>
+    public static string EscapeAngleBrackets(this string text)
+    {
+        var parts = text.Split('`');
+        for (int i = 0; i < parts.Length; i++)
+        {
+            bool inCodeSpan = i % 2 == 1 && i < parts.Length - 1;
+            if (!inCodeSpan)
+                parts[i] = parts[i].Replace("<", "&lt;").Replace(">", "&gt;");
+        }
+        return string.Join('`', parts);
+    }
 }

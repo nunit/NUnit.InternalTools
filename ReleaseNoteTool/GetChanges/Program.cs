@@ -256,8 +256,8 @@ class Program
         var url = $"https://github.com/{options.Organization}/{options.Repository}";
         foreach (var issue in issues)
         {
-            string prText = PullRequestMentions(issue, url).Replace("<", "&lt;").Replace(">", "&gt;");
-            string title = issue.Title.Replace("<", "&lt;").Replace(">", "&gt;");
+            string prText = PullRequestMentions(issue, url).EscapeAngleBrackets();
+            string title = issue.Title.EscapeAngleBrackets();
             Output.WriteLine(options.LinkIssues
                 ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}".TrimEnd()
                 : $"* {issue.IssueId:####} {issue.Title}");
@@ -340,8 +340,8 @@ class Program
 
         foreach (var issue in breakingIssues)
         {
-            string prText = PullRequestMentions(issue, url).Replace("<", "&lt;").Replace(">", "&gt;");
-            string title = issue.Title.Replace("<", "&lt;").Replace(">", "&gt;");
+            string prText = PullRequestMentions(issue, url).EscapeAngleBrackets();
+            string title = issue.Title.EscapeAngleBrackets();
 
             Output.WriteLine(options.LinkIssues
                 ? $"* [{issue.IssueId:####}]({url}/issues/{issue.IssueId}) {title} {prText}".TrimEnd()
